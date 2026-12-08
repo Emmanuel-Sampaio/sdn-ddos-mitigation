@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+relatorio/*.aux
+relatorio/*.log
+relatorio/*.out
+relatorio/*.toc
+relatorio/*.bbl
+relatorio/*.blg
+relatorio/*.fls
+relatorio/*.fdb_latexmk
+relatorio/*.png

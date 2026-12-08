@@ -1,0 +1,405 @@
+\documentclass[12pt,a4paper]{article}
+
+% ------------------------------------------------------------------ pacotes
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{mathptmx}
+\usepackage[scaled=0.88]{helvet}
+\usepackage{amsmath}
+\usepackage[a4paper,top=3cm,bottom=2cm,left=3cm,right=2cm]{geometry}
+\usepackage{microtype}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{listings}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+% ------------------------------------------------- dados do trabalho (edite aqui)
+\newcommand{\titulo}{Detecção e Mitigação Automatizada de Ataques DDoS em Redes Definidas por Software}
+\newcommand{\disciplina}{Redes de Computadores II}
+\newcommand{\professora}{Atslands Rocha}
+\newcommand{\alunoA}{Emmanuel Sampaio}
+\newcommand{\alunoB}{Matheus Simão}
+\newcommand{\departamento}{} % ex.: Departamento de ... (deixe vazio para omitir)
+\newcommand{\cidade}{}       % ex.: Fortaleza (deixe vazio para omitir)
+\newcommand{\ano}{2026}
+% Endereco do repositorio com o codigo-fonte e os dados brutos:
+\newcommand{\repositorio}{https://github.com/Emmanuel-Sampaio/sdn-ddos-mitigation}
+
+\newcommand{\arq}[1]{\nolinkurl{#1}}
+\makeatletter\newcommand{\tabela}[1]{\@@input #1 }\makeatother % \input primitivo (seguro dentro de tabular)
+\algrenewcommand\algorithmicrequire{\textbf{Entrada:}}
+\algrenewcommand\algorithmicensure{\textbf{Saída:}}
+\floatname{algorithm}{Algoritmo}
+\algrenewcommand\algorithmicif{\textbf{se}}
+\algrenewcommand\algorithmicthen{\textbf{então}}
+\algrenewcommand\algorithmicelse{\textbf{senão}}
+\algrenewcommand\algorithmicend{\textbf{fim}}
+\algrenewcommand\algorithmicforall{\textbf{para cada}}
+\algrenewcommand\algorithmicdo{\textbf{faça}}
+\renewcommand{\listalgorithmname}{Lista de algoritmos}
+
+\lstset{basicstyle=\ttfamily\footnotesize, breaklines=true, frame=single,
+        columns=fullflexible, keepspaces=true, showstringspaces=false,
+        backgroundcolor=\color{gray!6}, rulecolor=\color{gray!40},
+        literate={á}{{\'a}}1 {à}{{\`a}}1 {â}{{\^a}}1 {ã}{{\~a}}1 {é}{{\'e}}1 {ê}{{\^e}}1 {í}{{\'i}}1 {ó}{{\'o}}1 {ô}{{\^o}}1 {õ}{{\~o}}1 {ú}{{\'u}}1 {ç}{{\c{c}}}1 {Á}{{\'A}}1 {É}{{\'E}}1 {Ç}{{\c{C}}}1}
+
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{0.2em}
+\onehalfspacing
+
+\begin{document}
+
+% ======================================================================= CAPA
+\begin{titlepage}
+  \centering
+  \includegraphics[height=3.6cm]{figuras/brasao-ufc.pdf}\par
+  \vspace{0.6cm}
+  {\large\bfseries UNIVERSIDADE FEDERAL DO CEARÁ\par}
+  \ifx\departamento\empty\else{\large \departamento\par}\fi
+  \vspace{0.2cm}
+  {\large \disciplina\par}
+  \vfill
+  {\Large\bfseries \titulo\par}
+  \vspace{0.6cm}
+  {\large Relatório do Trabalho Final\par}
+  \vfill
+  {\large \alunoA\par \alunoB\par}
+  \vspace{1.2cm}
+  {\normalsize Professora: \professora\par}
+  \vfill
+  {\normalsize \ifx\cidade\empty\else\cidade\par\fi \ano\par}
+\end{titlepage}
+
+% ===================================================================== RESUMO
+\begin{center}
+  {\large\bfseries \titulo\par}
+  \vspace{0.3cm}
+  \alunoA, \alunoB\par
+  \small Universidade Federal do Ceará -- \disciplina\par
+\end{center}
+
+\begin{abstract}
+\noindent
+\input{_resumo.tex}
+\end{abstract}
+
+\noindent\textbf{Palavras-chave:} SDN; OpenFlow; DDoS; detecção de anomalias; entropia de Shannon; Mininet; Ryu.
+
+\noindent\textbf{Repositório:} \url{\repositorio}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ================================================================= INTRODUCAO
+\section{Introdução}
+
+Ataques de negação de serviço distribuída (\textit{Distributed Denial of Service}, DDoS) continuam entre as ameaças mais comuns à disponibilidade de serviços em rede. Neles, um conjunto de máquinas envia tráfego a uma vítima até esgotar algum recurso crítico: a banda do enlace de acesso, a fila de conexões do sistema operacional ou a capacidade de processamento de um equipamento intermediário~\cite{mirkovic2004taxonomy}. A defesa tradicional depende de equipamentos dedicados posicionados em pontos fixos da rede e configurados manualmente, o que torna a resposta lenta e pouco flexível.
+
+As Redes Definidas por Software (\textit{Software-Defined Networking}, SDN) mudam esse cenário. Ao separar o plano de controle do plano de dados e centralizar a lógica da rede em um controlador programável~\cite{mckeown2008openflow,kreutz2015sdn}, a SDN dá ao defensor duas capacidades valiosas: uma \textbf{visão global} do tráfego, obtida a partir de estatísticas coletadas em todos os switches, e a possibilidade de \textbf{reagir automaticamente}, instalando regras de bloqueio diretamente nos switches mais próximos da origem do ataque. Por outro lado, a mesma centralização cria um novo ponto de vulnerabilidade: um atacante que gere muitos fluxos novos pode sobrecarregar o canal entre os switches e o controlador, atingindo a rede inteira e não apenas a vítima~\cite{shin2013avantguard,yan2016sdnddos}.
+
+Este trabalho implementa e avalia experimentalmente um mecanismo automatizado de detecção e mitigação de ataques DDoS em SDN. Foi construído um ambiente emulado com Mininet~\cite{lantz2010mininet} e Open vSwitch~\cite{pfaff2015ovs}, cujos switches OpenFlow~1.3 são gerenciados por um controlador desenvolvido em Python sobre o framework Ryu~\cite{ryu}. O controlador coleta estatísticas da rede a cada segundo, aplica técnicas de detecção e, ao identificar um ataque, instala regras de descarte na porta de acesso por onde o tráfego malicioso entra.
+
+Os objetivos específicos são:
+\begin{enumerate}[nosep]
+  \item implementar um controlador SDN capaz de detectar e mitigar ataques DDoS sem intervenção humana;
+  \item comparar dois métodos clássicos de detecção, o limiar de taxa de pacotes e a entropia dos endereços IP, e propor uma combinação híbrida entre eles;
+  \item medir o impacto de cada método sobre o tráfego legítimo, incluindo a ocorrência de falsos positivos durante picos legítimos de tráfego;
+  \item discutir as vantagens e as limitações do controle centralizado da SDN para a segurança de redes.
+\end{enumerate}
+
+Todo o código, os scripts de experimento e os dados brutos estão disponíveis no repositório \url{\repositorio}. O restante do relatório está organizado da seguinte forma: a Seção~\ref{sec:fundamentacao} apresenta os conceitos necessários; a Seção~\ref{sec:proposta} descreve o controlador e os métodos de detecção; a Seção~\ref{sec:metodologia} detalha o ambiente, os cenários e as métricas; a Seção~\ref{sec:resultados} apresenta os resultados; a Seção~\ref{sec:discussao} discute as limitações; e a Seção~\ref{sec:conclusao} conclui o trabalho.
+
+% ============================================================ FUNDAMENTACAO
+\section{Fundamentação Teórica}
+\label{sec:fundamentacao}
+
+\subsection{Redes Definidas por Software e OpenFlow}
+
+Em uma rede tradicional, cada roteador ou switch toma suas próprias decisões de encaminhamento a partir de protocolos distribuídos. Na SDN, essa inteligência é retirada dos equipamentos e concentrada em um \textbf{controlador}, que enxerga a rede como um todo e programa os switches por meio de uma interface padronizada~\cite{kreutz2015sdn}. Os switches tornam-se elementos do \textbf{plano de dados}: apenas consultam tabelas de fluxos e executam as ações associadas.
+
+O protocolo OpenFlow~\cite{mckeown2008openflow,onf2012openflow13} é a interface mais difundida entre controlador e switches. Cada entrada da tabela de fluxos contém campos de casamento (porta de entrada, endereços MAC e IP, protocolo, portas de transporte etc.), uma prioridade, contadores, temporizadores de expiração (\textit{idle} e \textit{hard timeout}) e um conjunto de ações, como encaminhar por uma porta ou descartar. Três mecanismos do OpenFlow são centrais para este trabalho:
+
+\begin{itemize}[nosep]
+  \item \textbf{Packet-in}: quando um pacote não casa com nenhuma regra (\textit{table-miss}), o switch o envia ao controlador, que decide o que fazer e pode instalar uma nova regra (\textit{flow-mod}). Em um controlador reativo, cada fluxo novo gera ao menos um packet-in.
+  \item \textbf{Estatísticas de porta} (\textit{OFPPortStats}): o controlador pode consultar, para cada porta, os contadores de pacotes e bytes recebidos (\textit{rx}) e transmitidos (\textit{tx}). Esses contadores são incrementados mesmo quando o pacote é descartado por uma regra, o que permite medir o tráfego de uma porta bloqueada.
+  \item \textbf{Regras de descarte}: uma regra com lista de ações vazia descarta os pacotes que casam com ela. Com prioridade alta, ela se sobrepõe às regras de encaminhamento.
+\end{itemize}
+
+\subsection{Ataques de negação de serviço}
+
+Os ataques DDoS podem ser classificados pelo recurso que esgotam~\cite{mirkovic2004taxonomy}. Este trabalho considera dois tipos representativos, com perfis de tráfego opostos:
+
+\textbf{Inundação volumétrica (UDP flood).} Os atacantes enviam um grande volume de datagramas UDP à vítima. Como o UDP não tem controle de congestionamento, o tráfego malicioso ocupa toda a banda do enlace da vítima e o tráfego legítimo, especialmente o TCP, que reduz sua taxa diante de perdas, é sufocado. Esse ataque age sobre o \textbf{plano de dados}: poucos fluxos, cada um com taxa muito alta.
+
+\textbf{SYN flood com origem forjada.} O atacante envia segmentos TCP SYN com endereços IP de origem aleatórios (\textit{spoofing})~\cite{rfc4987}. Em um servidor, o objetivo clássico é esgotar a fila de conexões semiabertas. Em uma SDN reativa, porém, o efeito mais grave é outro: como cada pacote tem uma origem diferente, cada um é um fluxo novo, provoca um packet-in e exige uma nova regra. O ataque passa a atingir o \textbf{plano de controle}, sobrecarregando o controlador e o canal OpenFlow~\cite{shin2013avantguard,yan2016sdnddos}. Note-se que a taxa em pacotes por segundo pode ser moderada, o que dificulta a detecção por volume.
+
+\subsection{Técnicas de detecção}
+
+\textbf{Limiar de taxa.} O método mais simples compara uma métrica de volume, por exemplo pacotes por segundo recebidos em uma porta, com um limiar fixo. É barato e rápido, mas sensível à escolha do limiar: um valor baixo bloqueia picos legítimos (falsos positivos), e um valor alto deixa passar ataques de taxa moderada (falsos negativos).
+
+\textbf{Entropia.} A entropia de Shannon~\cite{shannon1948} mede o grau de dispersão de uma distribuição. Para uma janela de observação em que $n_i$ pacotes têm o destino $i$, com $N=\sum_i n_i$ e $p_i = n_i/N$, a entropia é
+\begin{equation}
+  H = -\sum_{i} p_i \log_2 p_i .
+  \label{eq:entropia}
+\end{equation}
+Se o tráfego se distribui entre muitos destinos, $H$ é alta; se quase todos os pacotes vão para o mesmo destino, $H$ se aproxima de zero. Mousavi e St-Hilaire~\cite{mousavi2015early} mostraram que a queda da entropia dos destinos dos novos fluxos, observada pelo próprio controlador, permite detectar cedo ataques contra a vítima e contra o controlador. Braga et al.~\cite{braga2010lightweight} e Giotis et al.~\cite{giotis2014combining} exploram, respectivamente, estatísticas de fluxo do OpenFlow com mapas auto-organizáveis e a combinação de OpenFlow com sFlow para detecção de anomalias.
+
+% ================================================================ PROPOSTA
+\section{Mecanismo Proposto}
+\label{sec:proposta}
+
+O controlador foi implementado como uma aplicação Ryu em Python (\arq{controller/ddos_controller.py}), com a lógica de detecção isolada em um módulo próprio (\arq{controller/detectors.py}) coberto por testes automatizados. A mesma aplicação roda sem alterações no Ryu~\cite{ryu} e no os-ken~\cite{osken}, o fork do Ryu mantido pela OpenStack, que tem a mesma API e funciona nas versões atuais do Python. A Figura~\ref{fig:arquitetura} resume seus quatro componentes.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[font=\small,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.15cm, text width=2.5cm, fill=gray!6},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  lbl/.style={font=\footnotesize, fill=white, inner sep=1pt}]
+  \node[box] (fwd) at (0,0)    {Encaminhamento\\reativo};
+  \node[box] (mon) at (3.45,0) {Monitoramento\\(janela de 1\,s)};
+  \node[box] (det) at (6.9,0)  {Detecção\\{\footnotesize limiar, entropia\\ou híbrido}};
+  \node[box] (mit) at (10.35,0){Mitigação\\e liberação};
+  \coordinate (topo) at (5.2,1.5);
+  \node[draw, dashed, rounded corners, fit=(fwd)(mon)(det)(mit)(topo), inner sep=0.25cm] (ctl) {};
+  \node[font=\small\bfseries, anchor=south west] at (ctl.north west) {Controlador Ryu};
+  \node[box, text width=12.6cm, minimum height=0.8cm] (sw) at (5.175,-3.0) {Switches OpenFlow 1.3 (Open vSwitch)};
+  % packet-in e flow-mod
+  \draw[arr] ([xshift=-0.45cm]sw.north -| fwd.south) -- node[lbl, left=2pt]{packet-in} ([xshift=-0.45cm]fwd.south);
+  \draw[arr] ([xshift=0.45cm]fwd.south) -- node[lbl, right=2pt]{flow-mod} ([xshift=0.45cm]sw.north -| fwd.south);
+  % estatisticas de porta
+  \draw[arr] (sw.north -| mon.south) -- node[lbl, right=2pt]{estatísticas de porta} (mon.south);
+  % destinos dos novos fluxos
+  \draw[arr] (fwd.north) -- ++(0,0.55) -| node[lbl, pos=0.25, above=1pt]{IPs de destino dos novos fluxos} (det.north);
+  \draw[arr] (mon) -- (det);
+  \draw[arr] (det) -- (mit);
+  % regra de descarte
+  \draw[arr] (mit.south) -- node[lbl, left=2pt]{regra de descarte} (sw.north -| mit.south);
+\end{tikzpicture}
+\caption{Componentes do controlador e mensagens OpenFlow trocadas com os switches.}
+\label{fig:arquitetura}
+\end{figure}
+
+\subsection{Encaminhamento reativo}
+
+Ao conectar, cada switch recebe uma regra de \textit{table-miss} que envia ao controlador os pacotes sem regra correspondente. A cada packet-in, o controlador aprende em que porta está o endereço MAC de origem e, se já conhece a porta do destino, instala uma regra específica para o fluxo, casando porta de entrada, endereços IP, protocolo e portas TCP/UDP (\textit{idle timeout} de 10\,s). Essa granularidade de 5-tupla é comum em controladores reativos e é justamente o que torna a rede vulnerável a ataques com origem forjada: cada pacote forjado é um fluxo novo. O controlador também registra, para cada packet-in recebido em uma porta de acesso, o IP de destino, alimentando o detector por entropia.
+
+\subsection{Monitoramento}
+
+Uma \textit{thread} do controlador envia, a cada janela de $\Delta t = 1$\,s, uma requisição de estatísticas de porta a todos os switches. Para cada porta de acesso dos switches de borda (as portas que levam a hosts, e não a outros switches), calcula-se a taxa de pacotes recebidos, $r_x$, e enviados, $t_x$, pela diferença dos contadores entre duas leituras consecutivas. As portas de uplink de cada switch de borda são informadas ao controlador por configuração.
+
+\subsection{Métodos de detecção}
+
+Foram implementados três métodos, selecionados pela variável \texttt{DDOS\_MODE}. A Tabela~\ref{tab:parametros} lista os parâmetros usados.
+
+\textbf{Limiar.} Uma porta de acesso é marcada como origem de ataque quando sua taxa recebida $r_x$ excede o limiar $L$ por $K$ janelas consecutivas. O limiar de 600\,pps foi escolhido acima do maior valor observado para um cliente legítimo em regime normal (375\,pps, Seção~\ref{sec:resultados}). Exigir $K=2$ janelas evita reagir a rajadas de um único segundo.
+
+\textbf{Entropia.} A cada janela, o controlador calcula a entropia (Equação~\ref{eq:entropia}) da distribuição de IPs de destino dos packet-in recebidos nas portas de acesso. O detector só avalia janelas com pelo menos $N_{\min}=100$ packet-in, pois o tráfego normal gera poucos fluxos novos e, com poucas amostras, a entropia é instável. Se $H < H_{\min}$ por $K$ janelas seguidas, a vítima é o destino mais frequente, e são marcadas as portas de acesso que originaram ao menos 20\% dos packet-in destinados a ela.
+
+\textbf{Híbrido.} Combina os dois métodos anteriores e acrescenta ao limiar um \textbf{teste de assimetria}. Uma conexão TCP legítima, mesmo intensa, é bidirecional: o receptor devolve um ACK a cada um ou dois segmentos, de modo que a razão $t_x/r_x$ na porta do cliente fica próxima de 0,5. Uma inundação é unidirecional, e quase nada volta ao atacante. Assim, no modo híbrido, uma porta acima do limiar só é bloqueada se $t_x/r_x < 0{,}2$; caso contrário, o alarme é registrado e ignorado. Ataques com origem forjada, que podem ficar abaixo do limiar, continuam cobertos pelo detector por entropia.
+
+\begin{table}[htb]
+\centering
+\caption{Parâmetros do controlador usados nos experimentos.}
+\label{tab:parametros}
+\small
+\begin{tabular}{@{}llr@{}}
+\toprule
+Parâmetro & Descrição & Valor \\
+\midrule
+$\Delta t$ & Janela de monitoramento & 1\,s \\
+$L$ & Limiar de pacotes/s por porta de acesso & 600\,pps \\
+$K$ & Janelas consecutivas para confirmar um alarme & 2 \\
+$t_x/r_x$ máx. & Razão máxima para considerar a porta atacante (híbrido) & 0,2 \\
+$H_{\min}$ & Entropia mínima dos destinos dos novos fluxos & 1,0\,bit \\
+$N_{\min}$ & Packet-in mínimos na janela para avaliar a entropia & 100 \\
+$L_{\text{lib}}$ & Taxa abaixo da qual a porta bloqueada está calma & 50\,pps \\
+$J_{\text{lib}}$ & Janelas calmas seguidas para liberar a porta & 5 \\
+\textit{idle timeout} & Expiração das regras de encaminhamento & 10\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Mitigação e liberação}
+
+Quando uma porta é marcada, o controlador instala no switch de borda uma regra de prioridade máxima que casa apenas a porta de entrada e não tem ações, descartando todo o tráfego daquele host na entrada da rede, antes que ele consuma banda do núcleo ou gere novos packet-in. O bloqueio é temporário: como os contadores de porta continuam contando os pacotes descartados, o controlador sabe se o ataque persiste. Quando a taxa recebida fica abaixo de $L_{\text{lib}}$ por $J_{\text{lib}}$ janelas seguidas, a regra é removida. O Algoritmo~\ref{alg:ciclo} resume o ciclo executado a cada janela.
+
+\begin{algorithm}[htb]
+\caption{Ciclo de detecção e mitigação executado a cada janela $\Delta t$.}
+\label{alg:ciclo}
+\small
+\begin{algorithmic}[1]
+\Require taxas $r_x(p)$ e $t_x(p)$ de cada porta de acesso $p$; contagem de packet-in por destino $C$ e por (porta, destino) $C_p$
+\State $A \gets \emptyset$ \Comment{portas a bloquear}
+\If{modo $\in$ \{limiar, híbrido\}}
+  \ForAll{$p$ com $r_x(p) > L$ há $K$ janelas e $p$ não bloqueada}
+    \If{modo = híbrido \textbf{e} $t_x(p)/r_x(p) \geq 0{,}2$}
+      \State registrar alarme ignorado (tráfego bidirecional)
+    \Else
+      \State $A \gets A \cup \{p\}$
+    \EndIf
+  \EndFor
+\EndIf
+\If{modo $\in$ \{entropia, híbrido\} \textbf{e} $\sum C \geq N_{\min}$ \textbf{e} $H(C) < H_{\min}$ há $K$ janelas}
+  \State $v \gets \arg\max_d C(d)$ \Comment{vítima}
+  \State $A \gets A \cup \{p : C_p(p,v) \geq 0{,}2 \cdot \sum_q C_p(q,v)\}$
+\EndIf
+\ForAll{$p \in A$} instalar regra de descarte em $p$ \EndFor
+\ForAll{porta bloqueada $p$}
+  \If{$r_x(p) < L_{\text{lib}}$ há $J_{\text{lib}}$ janelas} remover a regra de $p$ \EndIf
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+% ============================================================= METODOLOGIA
+\section{Metodologia Experimental}
+\label{sec:metodologia}
+
+\subsection{Ambiente}
+
+Os experimentos foram executados em uma máquina virtual com 2 vCPUs (Intel Xeon 2,1\,GHz), 8\,GB de memória e Ubuntu~24.04, usando Mininet~2.3.0, Open vSwitch~3.3.9, os-ken~3.0.1 (Python~3.12), iperf3~3.16 e hping3~3.0.0. Como o ambiente não dispunha do módulo de kernel do Open vSwitch, os switches usaram o \textit{datapath} em espaço de usuário (\texttt{datapath=user}), com o \textit{offload} de \textit{checksum} desativado nas interfaces. Esse \textit{datapath} é mais lento que o de kernel, o que torna o ambiente mais sensível à carga, mas não altera a lógica do controlador nem dos experimentos.
+
+\subsection{Topologia}
+
+A topologia (Figura~\ref{fig:topologia}) tem um switch de núcleo (s1), onde estão os dois servidores, e dois switches de borda (s2 e s3), cada um com dois clientes legítimos e um atacante. Os enlaces dos hosts têm 10\,Mbit/s e os enlaces entre switches, 100\,Mbit/s, de modo que o gargalo é o enlace de acesso da vítima, srv1.
+
+\begin{figure}[htb]
+\centering
+\begin{tikzpicture}[font=\small,
+  sw/.style={draw, rounded corners=2pt, fill=gray!12, minimum width=1.0cm, minimum height=0.6cm},
+  host/.style={draw, circle, minimum size=0.75cm, inner sep=0pt, font=\footnotesize},
+  srv/.style={draw, minimum width=1.0cm, minimum height=0.6cm, fill=blue!6, font=\footnotesize},
+  atk/.style={host, fill=red!12}, legit/.style={host, fill=green!8},
+  lk/.style={thick}, lkfast/.style={line width=1.8pt, gray!70}]
+  \node[sw] (s1) at (0,0) {s1};
+  \node[srv, label={[font=\scriptsize]above:10.0.0.100 (vítima)}] (srv1) at (-2.8,0.9) {srv1};
+  \node[srv, label={[font=\scriptsize]above:10.0.0.101}] (srv2) at (2.8,0.9) {srv2};
+  \node[sw] (s2) at (-2.4,-1.6) {s2};
+  \node[sw] (s3) at (2.4,-1.6) {s3};
+  \node[legit] (h1) at (-3.8,-3.2) {h1};
+  \node[legit] (h2) at (-2.4,-3.2) {h2};
+  \node[atk]   (a1) at (-1.0,-3.2) {a1};
+  \node[legit] (h3) at (1.0,-3.2) {h3};
+  \node[legit] (h4) at (2.4,-3.2) {h4};
+  \node[atk]   (a2) at (3.8,-3.2) {a2};
+  \draw[lkfast] (s1) -- node[left,font=\scriptsize,black]{porta 1} (s2);
+  \draw[lkfast] (s1) -- node[right,font=\scriptsize,black]{porta 1} (s3);
+  \draw[lk] (s1) -- (srv1); \draw[lk] (s1) -- (srv2);
+  \foreach \h in {h1,h2,a1} \draw[lk] (s2) -- (\h);
+  \foreach \h in {h3,h4,a2} \draw[lk] (s3) -- (\h);
+  \node[font=\scriptsize, align=center] at (0,-4.1) {clientes legítimos h1--h4: 10.0.0.1--4 \quad atacantes a1, a2: 10.0.0.11--12};
+  \node[font=\scriptsize, align=left, anchor=west] at (3.3,-0.3) {\tikz\draw[lkfast](0,0)--(0.5,0); 100\,Mbit/s\\ \tikz\draw[lk](0,0)--(0.5,0); 10\,Mbit/s};
+  \node[draw, dashed, rounded corners, fit=(s1)(s2)(s3), inner sep=0.25cm] (ctl) {};
+  \node[font=\scriptsize, align=center] at (0,-1.6) {controlador Ryu\\(OpenFlow 1.3)};
+\end{tikzpicture}
+\caption{Topologia emulada no Mininet. Os três switches são controlados pelo mesmo controlador.}
+\label{fig:topologia}
+\end{figure}
+
+\subsection{Tráfego legítimo e cenários}
+
+Em todas as rodadas, quatro fluxos legítimos permanecem ativos durante os 60\,s do experimento:
+\begin{itemize}[nosep]
+  \item \textbf{h1}: transferência TCP com iperf3 a 4\,Mbit/s para srv1 (vazão medida);
+  \item \textbf{h2}: \texttt{ping} para srv1 a cada 200\,ms (latência e perda);
+  \item \textbf{h3}: transferência TCP de fundo a 2\,Mbit/s para srv2;
+  \item \textbf{h4}: sonda que abre uma nova conexão TCP com srv1 a cada 500\,ms e mede o tempo do \textit{handshake}. Como cada conexão usa uma porta de origem nova, cada tentativa é um fluxo novo e passa pelo controlador, de modo que a sonda mede a disponibilidade do serviço para \textbf{clientes novos}.
+\end{itemize}
+
+Entre os instantes 15\,s e 45\,s ocorre o evento de cada cenário:
+\begin{enumerate}[nosep]
+  \item \textbf{Sem ataque}: nenhum evento; serve de referência e verifica falsos positivos.
+  \item \textbf{UDP flood}: a1 e a2 enviam, cada um, 1.000 datagramas UDP/s de 1.000 bytes de carga para srv1 (taxa configurada; a taxa medida nas portas foi de cerca de 925\,pps, ou 7,6\,Mbit/s por atacante, totalizando cerca de 15\,Mbit/s, acima da capacidade de 10\,Mbit/s do enlace da vítima). A porta de origem é fixa, de modo que cada atacante forma um único fluxo volumoso.
+  \item \textbf{SYN flood forjado}: a1 e a2 enviam, cada um, 500 segmentos TCP SYN/s para a porta 80 de srv1, com IP de origem aleatório (\texttt{hping3 --rand-source}). A taxa de cada atacante fica abaixo do limiar $L$, mas cada pacote é um fluxo novo.
+  \item \textbf{Pico legítimo} (\textit{flash crowd}): o cliente legítimo h3 inicia uma transferência TCP em massa, sem limite de taxa, para srv1. O tráfego é legítimo e não deveria ser bloqueado.
+\end{enumerate}
+
+Cada cenário foi executado com os quatro modos do controlador (sem mitigação, limiar, entropia e híbrido), com 3 repetições por combinação, totalizando 48 rodadas. Cada rodada é um processo independente que reinicia o controlador e a rede. Os valores reportados são média $\pm$ desvio padrão das repetições.
+
+\subsection{Métricas}
+
+\begin{itemize}[nosep]
+  \item \textbf{Vazão de h1} durante o ataque (média por segundo, Mbit/s).
+  \item \textbf{Perda e RTT} do \texttt{ping} de h2 durante o ataque (RTT como mediana).
+  \item \textbf{Sucesso e tempo de conexão} da sonda de h4 (percentual de \textit{handshakes} concluídos em até 2\,s e mediana do tempo).
+  \item \textbf{Detecção}: número de rodadas em que \textit{todos} os atacantes foram bloqueados e tempo entre o início do ataque e o primeiro bloqueio.
+  \item \textbf{Falsos positivos}: número de bloqueios aplicados a portas de hosts legítimos e tempo total que essas portas ficaram bloqueadas.
+  \item \textbf{Carga do plano de controle}: taxa de packet-in recebidos pelo controlador e uso de CPU do processo do controlador durante o ataque.
+\end{itemize}
+
+% ============================================================== RESULTADOS
+\section{Resultados}
+\label{sec:resultados}
+
+\input{_resultados.tex}
+
+% =============================================================== DISCUSSAO
+\section{Discussão e Limitações}
+\label{sec:discussao}
+
+\input{_discussao.tex}
+
+% ================================================================ CONCLUSAO
+\section{Conclusão}
+\label{sec:conclusao}
+
+\input{_conclusao.tex}
+
+\bibliographystyle{unsrtnat}
+\bibliography{referencias}
+
+\appendix
+\section{Reprodução dos Experimentos}
+\label{ap:reproducao}
+
+O repositório \url{\repositorio} contém todo o necessário para reproduzir os resultados em uma máquina com Ubuntu (física ou virtual):
+
+\begin{lstlisting}
+sdn-ddos-mitigation/
+  controller/ddos_controller.py   aplicação Ryu/os-ken (controlador)
+  controller/detectors.py         métodos de detecção (sem dependência do Ryu)
+  topology/topology.py            topologia Mininet
+  experiments/run_experiment.py   executa uma rodada
+  experiments/run_all.py          executa a matriz completa (48 rodadas)
+  experiments/probe.py            sonda de novas conexões TCP
+  experiments/analyze.py          métricas, figuras e tabelas
+  tests/test_detectors.py         testes unitários dos detectores
+  results/                        dados brutos, métricas e figuras
+\end{lstlisting}
+
+\begin{lstlisting}
+# dependências (Ubuntu 22.04/24.04)
+sudo apt install mininet openvswitch-switch iperf3 hping3 ethtool \
+     python3-pandas python3-matplotlib
+python3 -m venv ~/osken && ~/osken/bin/pip install os-ken
+
+# testes unitários dos detectores
+python3 -m pytest tests
+
+# uma rodada isolada (cerca de 75 s)
+sudo CONTROLLER_CMD=~/osken/bin/osken-manager \
+     python3 experiments/run_experiment.py --scenario udp_flood --mode hibrido
+
+# matriz completa (cerca de 1 h) e análise
+sudo CONTROLLER_CMD=~/osken/bin/osken-manager python3 experiments/run_all.py --reps 3
+python3 experiments/analyze.py
+\end{lstlisting}
+
+Para usar o Ryu original no lugar do os-ken, basta apontar \texttt{CONTROLLER\_CMD} para o \texttt{ryu-manager}; o Ryu exige Python~3.9 ou anterior. Em máquinas com o módulo de kernel do Open vSwitch, a opção \texttt{--kernel} usa o \textit{datapath} de kernel.
+
+\end{document}

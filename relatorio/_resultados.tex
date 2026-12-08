@@ -1,0 +1,107 @@
+Esta seção apresenta os resultados das 48 rodadas. As Tabelas~\ref{tab:trafego} e~\ref{tab:deteccao} resumem, respectivamente, o efeito de cada modo sobre o tráfego legítimo e o desempenho da detecção. Todos os valores medidos durante o evento referem-se à janela entre 15\,s e 45\,s.
+
+\begin{table}[p]
+\centering
+\caption{Efeito sobre o tráfego legítimo durante o evento (média $\pm$ desvio padrão de 3 rodadas).}
+\label{tab:trafego}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+ & & Vazão de h1 & \multicolumn{2}{c}{Ping de h2} & \multicolumn{2}{c}{Novas conexões de h4} \\
+\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Cenário & Modo & (Mbit/s) & Perda (\%) & RTT (ms) & Sucesso (\%) & Tempo (ms) \\
+\midrule
+\tabela{tabelas/tab_trafego.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[p]
+\centering
+\caption{Detecção, falsos positivos e carga do plano de controle durante o evento. ``Detectou'' indica em quantas rodadas os dois atacantes foram bloqueados; o tempo é medido do início do ataque até o primeiro bloqueio.}
+\label{tab:deteccao}
+\footnotesize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}llcccccc@{}}
+\toprule
+ & & & Tempo até & \multicolumn{2}{c}{Falsos positivos} & Packet-in & CPU do \\
+\cmidrule(lr){5-6}
+Cenário & Modo & Detectou & o bloqueio (s) & Bloqueios & Tempo (s) & por segundo & controlador (\%) \\
+\midrule
+\tabela{tabelas/tab_deteccao.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Cenário sem ataque}
+
+Sem ataque, nenhum dos modos bloqueou qualquer porta, ou seja, não houve falsos positivos em condições normais. O cliente h1 manteve 3,98\,Mbit/s, o \textit{ping} teve RTT mediano de 0,6\,ms e todas as novas conexões da sonda foram estabelecidas, em cerca de 10\,ms cada (tempo que inclui a ida do primeiro pacote ao controlador). O controlador recebeu cerca de 11 packet-in por segundo e usou cerca de 1\% de CPU. A maior taxa observada em uma porta legítima foi de 375\,pps (h1), bem abaixo do limiar de 600\,pps.
+
+\subsection{UDP flood}
+
+Sem mitigação, o UDP flood tornou o serviço praticamente indisponível: a vazão de h1 caiu de 4 para 0,01\,Mbit/s, o \textit{ping} perdeu 61\% dos pacotes e o RTT subiu de 0,6 para 78\,ms, efeito das filas cheias no enlace da vítima. Apenas 29\% das novas conexões foram estabelecidas (Figura~\ref{fig:udp}).
+
+Os modos limiar e híbrido detectaram o ataque em todas as rodadas, em 3,0\,s em média: cada atacante enviou cerca de 925\,pps, acima do limiar já na primeira janela completa, e o alarme foi confirmado na segunda. O detector por entropia não reagiu, pois o UDP flood, com porta de origem fixa, forma um único fluxo por atacante e quase não gera packet-in (no máximo 23 por janela, contra o mínimo de 100 exigido; Figura~\ref{fig:fluxos}).
+
+O resultado mais interessante está na diferença entre o limiar e o híbrido. Ambos bloquearam os atacantes no mesmo instante, mas no modo limiar a vazão média de h1 durante o ataque foi de apenas 2,2\,Mbit/s, contra 4,0\,Mbit/s no híbrido. O motivo é um \textbf{falso positivo}: depois de alguns segundos sem conseguir transmitir, o iperf3 de h1 envia uma rajada para compensar o atraso acumulado e chega a cerca de 10\,Mbit/s (mais de 800\,pps). O modo limiar interpretou essa rajada como ataque e bloqueou o cliente legítimo, em média 3,3 vezes por rodada, somando 20\,s de bloqueio. No modo híbrido, a mesma rajada disparou o limiar, mas o teste de assimetria a descartou: a porta de h1 devolvia ACKs ($t_x/r_x \approx 0{,}5$), enquanto a porta dos atacantes não recebia praticamente nada de volta ($t_x/r_x \approx 0{,}001$). O alarme foi registrado e ignorado, e h1 recuperou toda a sua vazão.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.92\linewidth]{figuras/fig_udp_vazao.pdf}
+\caption{Vazão por segundo do cliente legítimo h1 no UDP flood (média de 3 rodadas). A curva da entropia coincide com a da execução sem mitigação, pois esse método não detecta o ataque. No limiar, as quedas a zero durante o ataque correspondem aos bloqueios indevidos de h1.}
+\label{fig:udp}
+\end{figure}
+
+\subsection{SYN flood com origem forjada}
+
+O SYN flood forjado tem efeito muito diferente (Figura~\ref{fig:syn}). Como h1 já tinha uma regra instalada para seu fluxo, sua vazão não foi afetada (3,98\,Mbit/s). O impacto apareceu no \textbf{plano de controle}: cada pacote forjado é um fluxo novo, e o controlador passou a receber cerca de 1.650 packet-in por segundo, contra 11 sem ataque, com o uso de CPU subindo de 1\% para 50\%. A consequência é que \textbf{novos clientes} deixam de ser atendidos: somente 32\% das conexões da sonda foram estabelecidas, com tempo mediano de 269\,ms. O RTT do \textit{ping}, que já tinha regra instalada, também subiu de 0,6 para 12\,ms, porque o \textit{datapath} do switch passou a gastar seu processamento com os pacotes sem regra.
+
+O modo limiar não detectou o ataque em nenhuma rodada. Cada atacante enviou, em média, 452\,pps, abaixo do limiar de 600\,pps, com picos isolados de até 616\,pps que nunca se repetiram por duas janelas seguidas. É o caso típico de um ataque pequeno em volume, mas danoso, que um limiar volumétrico não enxerga. Já a entropia e o híbrido detectaram o ataque em todas as rodadas, em 2,0\,s: na primeira janela completa de ataque, o número de packet-in nas portas de acesso saltou para perto de 1.000, todos com o mesmo destino ($H = 0$), e o alarme foi confirmado na janela seguinte. Após o bloqueio, a taxa média de packet-in durante o ataque caiu para cerca de 200 por segundo, valor dominado pelos 2\,s que antecederam a detecção, e a CPU do controlador, para 6--7\%. A sonda voltou a ter 100\% de sucesso.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{figuras/fig_syn_plano_controle.pdf}
+\caption{SYN flood forjado: (a) packet-in recebidos pelo controlador por segundo e (b) uso de CPU do processo do controlador (média de 3 rodadas). Limiar e sem mitigação se sobrepõem; entropia e híbrido cortam o ataque em cerca de 2\,s. Os picos posteriores correspondem a pausas do atacante: a porta é liberada e, quando o envio recomeça, bloqueada de novo.}
+\label{fig:syn}
+\end{figure}
+
+Os picos que aparecem na Figura~\ref{fig:syn} depois do primeiro bloqueio mostram a política de liberação em funcionamento. Enquanto a porta está bloqueada, os pacotes forjados são descartados no switch e não geram packet-in, mas os contadores de porta continuam registrando cerca de 480\,pps, de modo que a porta permanece bloqueada. Em todas as seis rodadas com detecção, porém, o hping3 de ao menos um dos atacantes interrompeu o envio por alguns segundos no meio do ataque, e a taxa medida na porta caiu para cerca de 1\,pps. Após cinco janelas calmas, o controlador liberou a porta, como esperado; quando o atacante voltou a transmitir, foi detectado e bloqueado novamente em cerca de 2\,s. Esse comportamento equivale a um ataque intermitente (\textit{on-off}), discutido na Seção~\ref{sec:discussao}.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.92\linewidth]{figuras/fig_fluxos_novos.pdf}
+\caption{Fluxos novos (packet-in recebidos nas portas de acesso) por janela de 1\,s, sem mitigação, em escala logarítmica. Só o SYN flood forjado ultrapassa o mínimo $N_{\min}=100$ exigido pelo detector por entropia.}
+\label{fig:fluxos}
+\end{figure}
+
+\subsection{Pico legítimo}
+
+No pico legítimo, o cliente h3 iniciou uma transferência TCP sem limite de taxa para srv1, chegando a cerca de 650\,pps, acima do limiar (Figura~\ref{fig:taxa}a). O congestionamento resultante no enlace de srv1 é legítimo e elevou o RTT do \textit{ping} para cerca de 30\,ms, sem perdas.
+
+O modo limiar tratou h3 como atacante em todas as rodadas: bloqueou a porta, em média, 4,3 vezes, deixando h3 sem acesso por 25\,s dos 30\,s do pico. A vazão de h3 caiu de 5,4 para 1,3\,Mbit/s, uma redução de 76\% (Figura~\ref{fig:pico}). Na Tabela~\ref{tab:trafego}, o limiar parece até melhorar o \textit{ping} e a sonda nesse cenário, mas essa melhora resulta justamente de um usuário legítimo ter sido expulso da rede. O modo híbrido não bloqueou h3 em nenhuma rodada. O limiar disparou cerca de 29 vezes por rodada, mas todos os alarmes foram descartados pelo teste de assimetria: a razão $t_x/r_x$ da porta de h3 ficou em 0,53, enquanto a dos atacantes do UDP flood ficou em 0,001 (Figura~\ref{fig:taxa}b). A entropia também não agiu, pois o pico gera poucos fluxos novos.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{figuras/fig_taxa_assimetria.pdf}
+\caption{(a) Taxa recebida na porta de acesso do atacante a1 no UDP flood e do cliente legítimo h3 no pico legítimo: ambos ultrapassam o limiar. (b) Razão $t_x/r_x$ das mesmas portas: só a inundação fica abaixo de 0,2. Execuções sem mitigação, média de 3 rodadas.}
+\label{fig:taxa}
+\end{figure}
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.92\linewidth]{figuras/fig_pico_legitimo.pdf}
+\caption{Vazão do cliente legítimo h3 durante o pico legítimo (média de 3 rodadas). O limiar bloqueia h3 repetidamente; o híbrido e a entropia mantêm a vazão igual à da execução sem mitigação.}
+\label{fig:pico}
+\end{figure}
+
+\subsection{Tempo de detecção}
+
+A Figura~\ref{fig:deteccao} resume o tempo até o bloqueio. Os valores são determinados principalmente pelo desenho do detector: com janelas de 1\,s e confirmação em $K=2$ janelas, o bloqueio ocorre entre 2 e 3\,s após o início do ataque, com desvio padrão inferior a 0,1\,s. A entropia é cerca de 1\,s mais rápida porque o salto de packet-in já aparece na janela em que o ataque começa, enquanto a taxa de porta só é medida por completo na janela seguinte. Reduzir a janela ou usar $K=1$ diminuiria esse tempo, ao custo de mais falsos positivos.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.75\linewidth]{figuras/fig_tempo_deteccao.pdf}
+\caption{Tempo entre o início do ataque e o primeiro bloqueio (média e desvio padrão de 3 rodadas).}
+\label{fig:deteccao}
+\end{figure}
